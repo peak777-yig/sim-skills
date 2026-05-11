@@ -1,70 +1,54 @@
 ---
 name: comsol-sim
-description: Use when driving COMSOL Multiphysics through the sim runtime — building geometry, materials, physics, mesh, and solving via the JPype Java API, optionally with a human watching the COMSOL GUI client. Includes verification utilities to compensate for broken Windows image export.
+description: Use when driving COMSOL Multiphysics through the local sim runtime for step-by-step geometry, materials, physics, mesh, solve, and validation work in a persistent `mph` session.
 ---
 
 # comsol-sim
 
-You are connected to **COMSOL Multiphysics** via sim-cli. This file is
-the **index**. It tells you where to look for actual content — it does
-not contain the content itself.
+You are connected to **COMSOL Multiphysics** via the repaired local `sim-cli`
+runtime. This file is the entry point for the agent-facing protocol.
 
-The `/connect` response told you which active layer applies via:
+The `/connect` response exposes the active layer via:
 
 ```json
 "skills": {
-  "root":               "<sim-skills>/comsol",
-  "active_sdk_layer":   null,        // single SDK line (mph 1.x), no overlay
-  "active_solver_layer":"6.4"        // or "6.2" / "6.1" / "6.0"
+  "root": "<sim-skills>/comsol",
+  "active_sdk_layer": null,
+  "active_solver_layer": "6.4"
 }
 ```
 
-Always read `base/`, then your active `solver/<version>/`. There is no
-`sdk/` overlay because all supported COMSOL versions pin a single
-`mph` line (1.2.x).
+Always read `base/` first, then `solver/<version>/`.
 
----
+## Runtime contract
 
-## base/ — always relevant
+- `sim connect --solver comsol` starts a local `mph.start(...)` session and creates a blank `model`.
+- Snippets executed with `sim exec` are injected with:
+  - `mph`
+  - `client`
+  - `model`
+  - `np`
+  - `json`
+  - `Path`
+- Do **not** call `mph.start()` again from a snippet.
+- If you need an existing `.mph`, load it explicitly from a snippet instead of assuming the runtime preloaded it.
 
-| Path | What's there |
+## Base workflows
+
+| Path | What it is |
 |---|---|
-| `base/workflows/block_with_hole/` | Steady-state thermal of a heated block with a cylindrical hole. 6 numbered Python steps (`00_create_geometry.py` … `05_plot_temperature.py`). The canonical "smallest end-to-end" reference for this driver. |
-| `base/workflows/surface_mount_package/` | More realistic SMD package thermal model. 6 numbered steps + a `README.md` describing the geometry and acceptance criteria. |
+| `base/workflows/block_with_hole/` | Smallest end-to-end thermal reference. Good first smoke workflow. |
+| `base/workflows/surface_mount_package/` | Larger steady-state thermal package workflow with a README and acceptance context. |
 
-Each numbered step is a self-contained snippet you can submit to
-`sim exec` after `sim connect --solver comsol`. The snippets use the
-injected `model` object — they do NOT call `mph.start()` or open a
-client of their own.
-
-## solver/<active_solver_layer>/ — release specifics
-
-Empty stubs by default; per-release deltas land here as discovered.
-
-- `solver/6.4/notes.md` — current
-- `solver/6.2/notes.md`
-- `solver/6.1/notes.md`
-- `solver/6.0/notes.md`
-
----
+These numbered step files are meant to be executed in order with the persistent `model` object that the runtime injects.
 
 ## Hard constraints
 
-1. **Never call `mph.start()` or `client.create()` from a snippet.**
-   sim-cli already started a COMSOL JVM and gave you a `model` handle.
-   A second `start()` spawns a conflicting JVM.
-2. **Image export is broken on Windows.** Use the verification helpers
-   referenced in the workflow READMEs (slice/probe extraction → numeric
-   acceptance) instead of `model.result().export()` PNGs.
-3. **Acceptance ≠ exit code.** Always validate against a numeric
-   probe/extract from the relevant workflow's README.
+1. Always run `sim inspect session.versions` immediately after `connect`.
+2. Acceptance is numeric, not just `ok=true` or `exit_code == 0`.
+3. Prefer stepwise validation through `last.result` after every `sim exec`.
+4. On Windows, image export is unreliable. Prefer numeric probes, saved `.mph`, and structured result extraction.
 
----
+## Required protocol
 
-## Required protocol (one paragraph)
-
-After `/connect` succeeds, pick a workflow under `base/workflows/` whose
-geometry and physics match the user's task, then execute its numbered
-snippets in order via `sim exec`, checking `last.result` after each step
-for `ok=true`. After the final step, evaluate against the workflow's
-acceptance criteria (typically a probe value with a tolerance).
+After `/connect`, call `sim inspect session.versions`, then choose the workflow under `base/workflows/` that best matches the task. Execute the numbered snippets in order with `sim exec`, checking `sim inspect last.result` after every step. When the target geometry or physics diverges from the workflow, adapt the snippet while keeping the same validation cadence. Save the final `.mph` explicitly and report numeric acceptance against the workflow or task criterion.

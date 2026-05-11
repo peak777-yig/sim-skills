@@ -1,8 +1,12 @@
 # COMSOL 6.4 notes
 
-Latest tested as of 2026 Q1. Drives cleanly via mph 1.2.x. The block-
-with-hole and surface-mount-package workflows in `base/workflows/` run
-unchanged on 6.4.
+Latest validated target for the repaired local runtime.
 
-This file exists so the layer is non-empty and `verify_skills_layout`
-passes. Per-release physics or solver default deltas land here.
+- Runtime launches `mph.start(cores=processors, version="6.4")`.
+- A blank `model` is created at connect time; existing `.mph` files are loaded explicitly from snippets.
+- `session.versions` should report:
+  - `sdk.name = "mph"`
+  - `solver.version = "6.4"`
+  - `profile = "comsol_64_mph_1"`
+
+The `block_with_hole` and `surface_mount_package` workflows remain the canonical references for stepwise smoke validation.
